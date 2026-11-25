@@ -147,32 +147,6 @@ AST_MATCHER_P(NamespaceDecl, ignoringInlineNamespaces, DeclarationMatcher, Inner
   return ctx->isRecord() || ctx->isFunctionOrMethod() || caller.Equals(get_non_inline_namespace_context(*ctx));
 }
 
-// decl: Function or using declaration whose name supplies the fixit prefix.
-[[nodiscard]] const DeclContext* function_qualification_context(const NamedDecl& decl)
-{
-  // We can't use a friend declaration's namespace for qualification.
-  //
-  // namespace other_ns {
-  //   struct argument {
-  //     friend void hidden(argument);
-  //   };
-  // }
-  //
-  // namespace cub {
-  //   void example(other_ns::argument value) { hidden(value); }
-  // }
-  //
-  // ADL finds hidden, but qualified lookup for ::other_ns::hidden does not.
-  if (decl.getFriendObjectKind() == Decl::FriendObjectKind::FOK_None)
-  {
-    // we do NOT have the friend
-    return decl.getNonTransparentDeclContext();
-  }
-
-  // we DO have the friend
-  return nullptr;
-}
-
 // Find the declaration context for an unqualified call's fixit prefix, or nullptr if unknown.
 //
 // call: Call expression whose declaration we need.
@@ -181,6 +155,30 @@ AST_MATCHER_P(NamespaceDecl, ignoringInlineNamespaces, DeclarationMatcher, Inner
 [[nodiscard]] const DeclContext*
 find_function_qualification_context(const CallExpr& call, const Expr& callee, ASTContext& ctx)
 {
+  constexpr auto unwrap_ctx = [](const NamedDecl& decl) -> const DeclContext* {
+    // We can't use a friend declaration's namespace for qualification.
+    //
+    // namespace other_ns {
+    //   struct argument {
+    //     friend void hidden(argument);
+    //   };
+    // }
+    //
+    // namespace cub {
+    //   void example(other_ns::argument value) { hidden(value); }
+    // }
+    //
+    // ADL finds hidden, but qualified lookup for ::other_ns::hidden does not.
+    if (decl.getFriendObjectKind() == Decl::FriendObjectKind::FOK_None)
+    {
+      // we do NOT have the friend
+      return decl.getNonTransparentDeclContext();
+    }
+
+    // we DO have the friend
+    return nullptr;
+  };
+
   // Here, we have an ordinary function call. But we still can't just use the function's
   // declaration, because the call can come through a using declaration:
   //
@@ -193,7 +191,7 @@ find_function_qualification_context(const CallExpr& call, const Expr& callee, AS
   // getFoundDecl() gives us the using declaration, so we can suggest ::cub::foo(0) instead.
   if (const auto* const reference = dyn_cast<DeclRefExpr>(&callee))
   {
-    return function_qualification_context(*reference->getFoundDecl());
+    return unwrap_ctx(*reference->getFoundDecl());
   }
 
   // We can have an UnresolvedLookupExpr even when ordinary lookup finds the function template:
@@ -208,7 +206,7 @@ find_function_qualification_context(const CallExpr& call, const Expr& callee, AS
 
   for (const auto* const decl : resolver.resolveCalleeOfCallExpr(&call))
   {
-    if (const auto* const ctx = function_qualification_context(*decl))
+    if (const auto* const ctx = unwrap_ctx(*decl))
     {
       return ctx;
     }
@@ -233,7 +231,7 @@ find_function_qualification_context(const CallExpr& call, const Expr& callee, AS
 //
 // The fixit produces (::cub::traits::call)().
 [[nodiscard]] std::optional<FixItHint>
-make_qualification_fix(const Expr& callee, const SourceManager& SM, const DeclContext* context)
+try_make_fixit(const Expr& callee, const SourceManager& SM, const DeclContext* context)
 {
   if (!context)
   {
@@ -477,7 +475,7 @@ public:
 
     if (!qualifier)
     {
-      diagnose_call_(result, callee, find_function_qualification_context(call, callee, ctx));
+      diagnose_(result, callee, find_function_qualification_context(call, callee, ctx));
       return;
     }
 
@@ -522,19 +520,19 @@ public:
     // alias declaration itself. getUnderlyingDecl() would give us ranges::views instead.
     if (root.getKind() == NestedNameSpecifier::Kind::Namespace)
     {
-      diagnose_call_(result, callee, root.getAsNamespaceAndPrefix().Namespace->getNonTransparentDeclContext());
+      diagnose_(result, callee, root.getAsNamespaceAndPrefix().Namespace->getNonTransparentDeclContext());
     }
     else
     {
-      diagnose_call_(result, callee, declaration ? declaration->getNonTransparentDeclContext() : nullptr);
+      diagnose_(result, callee, declaration ? declaration->getNonTransparentDeclContext() : nullptr);
     }
   }
 
 private:
-  void diagnose_call_(const MatchFinder::MatchResult& result, const Expr& callee, const DeclContext* ctx)
+  void diagnose_(const MatchFinder::MatchResult& result, const Expr& callee, const DeclContext* ctx)
   {
     auto d   = diag(callee.getBeginLoc(), "Fully qualify all call expressions to avoid accidental ADL.");
-    auto fix = make_qualification_fix(callee, *result.SourceManager, ctx);
+    auto fix = try_make_fixit(callee, *result.SourceManager, ctx);
 
     if (!fix.has_value())
     {
