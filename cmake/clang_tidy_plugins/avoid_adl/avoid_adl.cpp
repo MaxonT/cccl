@@ -232,16 +232,37 @@ find_function_qualification_context(const CallExpr& call, const Expr& callee, AS
 // }
 //
 // The fixit produces (::cub::traits::call)().
-[[nodiscard]] std::optional<FixItHint> make_qualification_fix(const Expr& callee, const DeclContext* context)
+[[nodiscard]] std::optional<FixItHint>
+make_qualification_fix(const Expr& callee, const SourceManager& SM, const DeclContext* context)
 {
   if (!context)
   {
     return std::nullopt;
   }
 
-  // Don't try to fix up the macro itself. We can use the same macro from different namespaces,
-  // so adding a prefix to its body could break the other callers.
-  if (callee.getBeginLoc().isInvalid() || callee.getBeginLoc().isMacroID())
+  const auto location = [&] {
+    // We should not try to fix up the macro itself. We can use the same macro from different
+    // namespaces, so adding a prefix to its body could break the other callers.
+    //
+    // But we *can* fixup macro arguments like:
+    //
+    // CubDebug(cudaFoo())
+    // ^        ^------^
+    // macro     we can fix this
+    //
+    // Note this is not strictly 100% correct if the macro does extreme token concatenation
+    // gymnastics. But 99% of the time, it is The Right Thing To Do, so we accept the cost of a
+    // few false positives here.
+    auto loc = callee.getBeginLoc();
+
+    while (loc.isMacroID() && SM.isMacroArgExpansion(loc))
+    {
+      loc = SM.getImmediateMacroCallerLoc(loc);
+    }
+    return loc;
+  }();
+
+  if (location.isInvalid() || location.isMacroID())
   {
     return std::nullopt;
   }
@@ -291,7 +312,7 @@ find_function_qualification_context(const CallExpr& call, const Expr& callee, AS
     prefix += "::";
   }
 
-  return FixItHint::CreateInsertion(callee.getBeginLoc(), prefix);
+  return FixItHint::CreateInsertion(location, prefix);
 }
 
 class AvoidADLCheck final : public ClangTidyCheck
@@ -307,7 +328,7 @@ public:
   AvoidADLCheck(StringRef name, ClangTidyContext* context)
       : ClangTidyCheck{name, context}
       , namespaces_option_{Options.get(NAMESPACES_OPTION, "cub;cuda")}
-      , namespace_macros_option_{Options.get(NAMESPACE_MACROS_OPTION, "cub=_CUB")}
+      , namespace_macros_option_{Options.get(NAMESPACE_MACROS_OPTION, "cub=_CUB::")}
   {
     for (const auto ns : utils::options::parseStringList(namespaces_option_))
     {
@@ -332,23 +353,27 @@ public:
         continue;
       }
 
-      constexpr auto qualify = [](StringRef src) {
+      constexpr auto qualify = [](StringRef src, bool full) {
         std::string ret;
 
-        ret.reserve(src.size() + 4);
-        if (!src.starts_with("::"))
+        ret.reserve(src.size() + (full ? 2 * StringRef{"::"}.size() : 0));
+        if (full && !src.starts_with("::"))
         {
           ret += "::";
         }
         ret += src;
-        if (!src.ends_with("::"))
+        if (full && !src.ends_with("::"))
         {
           ret += "::";
         }
         return ret;
       };
 
-      namespace_macros_.emplace_back(qualify(ns), qualify(macro));
+      namespace_macros_.emplace_back(
+        qualify(ns, /*full=*/true),
+        // Macros, being macros, should have the full qualification necessary to just be
+        // replaced wholesale. We do not attempt to add additional "::" to it.
+        qualify(macro, /*full=*/false));
     }
   }
 
@@ -395,9 +420,16 @@ public:
           mapAnyOf(declRefExpr, unresolvedLookupExpr, dependentScopeDeclRefExpr)
             .with(unless(anyOf(
                     isFullyQualified(),
-                    // Calls through named function arguments or template params aren't
-                    // qualifiable calls.
-                    declRefExpr(to(anyOf(parmVarDecl(), nonTypeTemplateParmDecl()))),
+                    // Calls through...
+                    declRefExpr(to(anyOf(
+                      // ...named function arguments...
+                      parmVarDecl(),
+                      // ...template params...
+                      nonTypeTemplateParmDecl(),
+                      // ...or local variable callables (which may not match
+                      // cxxOperatorCallExpr() if they are heavily templated)...
+                      varDecl(hasLocalStorage())))),
+                    // ...aren't qualifiable calls.
                     expr(
                       // Unqualified calls...
                       unless(has(nestedNameSpecifier())),
@@ -445,7 +477,7 @@ public:
 
     if (!qualifier)
     {
-      diagnose_call_(callee, find_function_qualification_context(call, callee, ctx));
+      diagnose_call_(result, callee, find_function_qualification_context(call, callee, ctx));
       return;
     }
 
@@ -490,19 +522,19 @@ public:
     // alias declaration itself. getUnderlyingDecl() would give us ranges::views instead.
     if (root.getKind() == NestedNameSpecifier::Kind::Namespace)
     {
-      diagnose_call_(callee, root.getAsNamespaceAndPrefix().Namespace->getNonTransparentDeclContext());
+      diagnose_call_(result, callee, root.getAsNamespaceAndPrefix().Namespace->getNonTransparentDeclContext());
     }
     else
     {
-      diagnose_call_(callee, declaration ? declaration->getNonTransparentDeclContext() : nullptr);
+      diagnose_call_(result, callee, declaration ? declaration->getNonTransparentDeclContext() : nullptr);
     }
   }
 
 private:
-  void diagnose_call_(const Expr& callee, const DeclContext* ctx)
+  void diagnose_call_(const MatchFinder::MatchResult& result, const Expr& callee, const DeclContext* ctx)
   {
     auto d   = diag(callee.getBeginLoc(), "Fully qualify all call expressions to avoid accidental ADL.");
-    auto fix = make_qualification_fix(callee, ctx);
+    auto fix = make_qualification_fix(callee, *result.SourceManager, ctx);
 
     if (!fix.has_value())
     {

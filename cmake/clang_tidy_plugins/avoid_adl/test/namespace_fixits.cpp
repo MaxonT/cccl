@@ -5,7 +5,7 @@
 // CLANG_TIDY_CONFIG_BEGIN
 // Checks: cccl-avoid-adl
 // CheckOptions: cccl-avoid-adl.Namespaces=cub;cuda
-// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB
+// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB::
 // CLANG_TIDY_CONFIG_END
 
 // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
@@ -28,7 +28,7 @@ void partial_name()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::foo::bar::baz::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::foo::bar::baz::'
 }
 }
 
@@ -45,7 +45,7 @@ void one_component()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::foo::bar::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::foo::bar::'
 }
 }
 
@@ -62,7 +62,7 @@ void multiple_components()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::foo::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::foo::'
 }
 }
 
@@ -99,7 +99,7 @@ void repeated_components()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::'
 }
 }
 

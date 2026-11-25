@@ -5,7 +5,7 @@
 // CLANG_TIDY_CONFIG_BEGIN
 // Checks: cccl-avoid-adl
 // CheckOptions: cccl-avoid-adl.Namespaces=cub;cuda
-// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB
+// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB::
 // CLANG_TIDY_CONFIG_END
 
 #define _CUB cub
@@ -83,7 +83,7 @@ void ordinary_boundary()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
   outer_type::call();
   // CHECK-MESSAGES: :[[@LINE-1]]:{{[0-9]+}}: warning: {{.*}} [cccl-avoid-adl]
@@ -93,7 +93,7 @@ void ordinary_boundary()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
 }
 inline namespace detail_abi
@@ -108,7 +108,7 @@ void boundary_below_inline()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
 }
 }

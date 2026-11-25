@@ -5,7 +5,7 @@
 // CLANG_TIDY_CONFIG_BEGIN
 // Checks: cccl-avoid-adl
 // CheckOptions: cccl-avoid-adl.Namespaces=cub;cuda
-// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB
+// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB::
 // CLANG_TIDY_CONFIG_END
 
 #define _CUB cub
@@ -42,7 +42,7 @@ void ordinary_function_with_builtin_prefix()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
   ::cub::__builtin_user_function();
 }
@@ -57,13 +57,14 @@ void builtin_argument()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
   (void) __builtin_expect(::cub::value(), 1);
 }
 }
 
 int target();
+int set_device(int);
 namespace other_ns
 {
 int target();
@@ -74,9 +75,25 @@ int target();
 #define CALL_GLOBAL() ::target()
 #define EXPECT_TRUE(expression) __builtin_expect(static_cast<bool>(expression), 1)
 #define FORWARD_EXPRESSION(expression) (expression)
+#define CHECK_ERROR(expression) static_cast<void>(expression)
 
 namespace cub
 {
+// The call is written in the macro argument, so we can qualify it at the call site.
+void macro_argument(int device)
+{
+  CHECK_ERROR(set_device(device));
+  // CHECK-MESSAGES: :[[@LINE-1]]:{{[0-9]+}}: warning: {{.*}} [cccl-avoid-adl]
+  // CHECK-FIXES-LABEL: - DiagnosticName: cccl-avoid-adl
+  // CHECK-FIXES: FileOffset: [[#CALL:]]
+  // CHECK-FIXES: Replacements:
+  // CHECK-FIXES-NEXT: - FilePath:
+  // CHECK-FIXES-NEXT: Offset: [[#CALL]]
+  // CHECK-FIXES-NEXT: Length: 0
+  // CHECK-FIXES-NEXT: ReplacementText: '::'
+  // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
+}
+
 void macro_calls()
 {
   CALL_BARE();

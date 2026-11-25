@@ -5,7 +5,7 @@
 // CLANG_TIDY_CONFIG_BEGIN
 // Checks: cccl-avoid-adl
 // CheckOptions: cccl-avoid-adl.Namespaces=library;cuda
-// CheckOptions: cccl-avoid-adl.NamespaceMacros=library=LIBRARY;other_ns=OTHER_NS
+// CheckOptions: cccl-avoid-adl.NamespaceMacros=library=LIBRARY::;other_ns=OTHER_NS::
 // CLANG_TIDY_CONFIG_END
 
 #define LIBRARY library
@@ -29,7 +29,7 @@ void example()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::LIBRARY::'
+  // CHECK-FIXES-NEXT: ReplacementText: 'LIBRARY::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
   ::library::call();
 }
@@ -47,7 +47,7 @@ void example()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::LIBRARY::detail::'
+  // CHECK-FIXES-NEXT: ReplacementText: 'LIBRARY::detail::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
 }
 }
@@ -82,7 +82,7 @@ void imported()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::OTHER_NS::'
+  // CHECK-FIXES-NEXT: ReplacementText: 'OTHER_NS::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
 }
 }

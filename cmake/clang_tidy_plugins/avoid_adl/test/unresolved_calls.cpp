@@ -5,7 +5,7 @@
 // CLANG_TIDY_CONFIG_BEGIN
 // Checks: cccl-avoid-adl
 // CheckOptions: cccl-avoid-adl.Namespaces=cub;cuda
-// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB
+// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB::
 // CLANG_TIDY_CONFIG_END
 
 #define _CUB cub
@@ -83,7 +83,7 @@ constexpr int imported_call()
   // CHECK-FIXES-NEXT: - FilePath:
   // CHECK-FIXES-NEXT: Offset: [[#CALL]]
   // CHECK-FIXES-NEXT: Length: 0
-  // CHECK-FIXES-NEXT: ReplacementText: '::_CUB::'
+  // CHECK-FIXES-NEXT: ReplacementText: '_CUB::'
   // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
 }
 static_assert(::cub::imported_call<int>() == 1);

@@ -5,7 +5,7 @@
 // CLANG_TIDY_CONFIG_BEGIN
 // Checks: cccl-avoid-adl
 // CheckOptions: cccl-avoid-adl.Namespaces=cub;cuda
-// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB
+// CheckOptions: cccl-avoid-adl.NamespaceMacros=cub=_CUB::
 // CLANG_TIDY_CONFIG_END
 
 // CHECK-MESSAGES-NOT: {{:[0-9]+:[0-9]+: warning:}}
@@ -168,6 +168,28 @@ void function_parameter(Function function)
 {
   function();
 }
+
+template <class Function>
+void dependent_local_callable(Function function)
+{
+  auto dispatch = function;
+  dispatch();
+}
+
+template <class Function>
+struct callable_fields
+{
+  Function dispatch;
+  void (*pointer)();
+
+  void example()
+  {
+    dispatch();
+    this->dispatch();
+    pointer();
+    this->pointer();
+  }
+};
 }
 
 namespace other_ns
