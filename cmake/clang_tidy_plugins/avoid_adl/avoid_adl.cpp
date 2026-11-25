@@ -50,25 +50,25 @@ AST_MATCHER_P(SubstTemplateTypeParmType, hasReplacedParameter, DeclarationMatche
 
 // Return the enclosing non-inline namespace, or the translation unit.
 //
-// ctx: Starting declaration context. Must be non-null.
+// ctx: Starting declaration context.
 //
 // namespace cub { inline namespace abi { struct traits {}; } }
 //                                               ^----^ <-- ctx.
 // get_non_inline_namespace_context(ctx) -> cub.
-[[nodiscard]] const DeclContext* get_non_inline_namespace_context(const DeclContext* ctx)
+[[nodiscard]] const DeclContext* get_non_inline_namespace_context(const DeclContext& ctx)
 {
-  ctx = ctx->getEnclosingNamespaceContext();
+  auto ret = ctx.getEnclosingNamespaceContext();
 
-  while (ctx->isInlineNamespace())
+  while (ret->isInlineNamespace())
   {
-    ctx = ctx->getParent()->getEnclosingNamespaceContext();
+    ret = ret->getParent()->getEnclosingNamespaceContext();
   }
-  return ctx;
+  return ret;
 }
 
 AST_MATCHER_P(NamespaceDecl, ignoringInlineNamespaces, DeclarationMatcher, InnerMatcher) // NOLINT
 {
-  const auto* const ns = dyn_cast<NamespaceDecl>(get_non_inline_namespace_context(&Node));
+  const auto* const ns = dyn_cast<NamespaceDecl>(get_non_inline_namespace_context(Node));
 
   return ns && InnerMatcher.matches(*ns, Finder, Builder);
 }
@@ -116,9 +116,9 @@ AST_MATCHER_P(NamespaceDecl, ignoringInlineNamespaces, DeclarationMatcher, Inner
   return {std::move(root), type};
 }
 
-// type: Written type whose declaration we need. Must be non-null.
+// type: Written type whose declaration we need
 // ctx: AST context that owns the type.
-[[nodiscard]] const NamedDecl* find_type_declaration(const Type* type, ASTContext& ctx)
+[[nodiscard]] const NamedDecl* find_type_declaration(const Type& type, ASTContext& ctx)
 {
   constexpr StringRef BIND{""};
   const auto declaration = namedDecl().bind(BIND);
@@ -126,7 +126,7 @@ AST_MATCHER_P(NamespaceDecl, ignoringInlineNamespaces, DeclarationMatcher, Inner
   return selectFirst<NamedDecl>(
     BIND,
     match(qualType(anyOf(substTemplateTypeParmType(hasReplacedParameter(declaration)), hasDeclaration(declaration))),
-          QualType{type, /*Quals=*/0},
+          QualType{&type, /*Quals=*/0},
           ctx));
 }
 
@@ -144,7 +144,7 @@ AST_MATCHER_P(NamespaceDecl, ignoringInlineNamespaces, DeclarationMatcher, Inner
 
   const auto* const ctx = type.getNonTransparentDeclContext();
   // Class and function-local type names don't need qualification either.
-  return ctx->isRecord() || ctx->isFunctionOrMethod() || caller.Equals(get_non_inline_namespace_context(ctx));
+  return ctx->isRecord() || ctx->isFunctionOrMethod() || caller.Equals(get_non_inline_namespace_context(*ctx));
 }
 
 // decl: Function or using declaration whose name supplies the fixit prefix.
@@ -175,8 +175,8 @@ AST_MATCHER_P(NamespaceDecl, ignoringInlineNamespaces, DeclarationMatcher, Inner
 
 // Find the declaration context for an unqualified call's fixit prefix, or nullptr if unknown.
 //
-// call: Call expression whose declaration we need. Must be non-null.
-// callee: Call target without parentheses or implicit casts. Must be non-null.
+// call: Call expression whose declaration we need.
+// callee: Call target without parentheses or implicit casts.
 // ctx: AST context that owns the call.
 [[nodiscard]] const DeclContext*
 find_function_qualification_context(const CallExpr& call, const Expr& callee, ASTContext& ctx)
@@ -218,7 +218,7 @@ find_function_qualification_context(const CallExpr& call, const Expr& callee, AS
 
 // Build a qualification fix from the supplied declaration context, if possible.
 //
-// callee: Call target without parentheses or implicit casts. Must be non-null.
+// callee: Call target without parentheses or implicit casts.
 // context: Declaration context to print as the prefix. Must be non-transparent if not null.
 //
 // namespace cub {
@@ -439,13 +439,13 @@ public:
   {
     auto&& nodes                = result.Nodes;
     auto&& ctx                  = *result.Context;
-    const auto* const call      = nodes.getNodeAs<CallExpr>(CALL_BIND);
-    const auto* const callee    = call->getCallee()->IgnoreParenImpCasts();
+    const auto& call            = *nodes.getNodeAs<CallExpr>(CALL_BIND);
+    const auto& callee          = *call.getCallee()->IgnoreParenImpCasts();
     const auto* const qualifier = nodes.getNodeAs<NestedNameSpecifier>(QUALIFIER_BIND);
 
     if (!qualifier)
     {
-      diagnose_call_(callee, find_function_qualification_context(*call, *callee, ctx));
+      diagnose_call_(callee, find_function_qualification_context(call, callee, ctx));
       return;
     }
 
@@ -478,7 +478,7 @@ public:
     //
     // }
     const auto [root, type]       = find_written_qualifiers(*qualifier);
-    const auto* const declaration = type ? find_type_declaration(type, ctx) : nullptr;
+    const auto* const declaration = type ? find_type_declaration(*type, ctx) : nullptr;
 
     if (declaration && is_exempt_type(*declaration, *nodes.getNodeAs<NamespaceDecl>(CALLER_NS_BIND)))
     {
@@ -499,10 +499,10 @@ public:
   }
 
 private:
-  void diagnose_call_(const Expr* callee, const DeclContext* ctx)
+  void diagnose_call_(const Expr& callee, const DeclContext* ctx)
   {
-    auto d   = diag(callee->getBeginLoc(), "Fully qualify all call expressions to avoid accidental ADL.");
-    auto fix = make_qualification_fix(*callee, ctx);
+    auto d   = diag(callee.getBeginLoc(), "Fully qualify all call expressions to avoid accidental ADL.");
+    auto fix = make_qualification_fix(callee, ctx);
 
     if (!fix.has_value())
     {
